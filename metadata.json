@@ -1,0 +1,6 @@
+{
+  "name": "AgeNaija",
+  "description": "Calculate your exact age in years, months and days. Find your next birthday, age on any date, life statistics and milestones with AgeNaija.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
