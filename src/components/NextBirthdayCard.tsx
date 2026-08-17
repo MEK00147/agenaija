@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cake, Sparkles, Shield, Compass, Flame, Mountain, Wind, Waves, Sun, Scale, Target, CloudRain, Droplets } from 'lucide-react';
+import { Cake, Sparkles, PartyPopper } from 'lucide-react';
 import { NextBirthdayResult, ZodiacSign, NigerianHoliday } from '../types';
 
 interface NextBirthdayCardProps {
@@ -25,7 +25,7 @@ export const NextBirthdayCard: React.FC<NextBirthdayCardProps> = ({
             <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
               <Cake className="w-5 h-5" />
             </div>
-            <span>Your next birthday</span>
+            <span>{birthdayData.isToday ? 'Birthday Celebration' : 'Your next birthday'}</span>
           </div>
 
           <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
@@ -35,12 +35,18 @@ export const NextBirthdayCard: React.FC<NextBirthdayCardProps> = ({
 
         <div className="mt-4">
           {birthdayData.isToday ? (
-            <div className="py-2">
-              <p className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">
-                🎉 It's Today!
+            <div className="py-2 space-y-2">
+              <div className="flex items-center gap-2">
+                <PartyPopper className="w-6 h-6 text-emerald-600 dark:text-emerald-400 animate-bounce" />
+                <p className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
+                  🎉 Happy Birthday!
+                </p>
+              </div>
+              <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-200">
+                Today you turn {birthdayData.todayTurningAge ?? birthdayData.turningAge}!
               </p>
-              <p className="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
-                You turn {birthdayData.turningAge} today!
+              <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+                Your next birthday after today will be on <strong>{birthdayData.formattedDate}</strong> ({birthdayData.daysToGo} days away).
               </p>
             </div>
           ) : (

@@ -48,9 +48,58 @@ export function validateDateParts(day: number, month: number, year: number): { i
     if (month === 2 && day === 29 && !isLeapYear(year)) {
       return { isValid: false, error: `${year} is not a leap year. February only had 28 days.` };
     }
-    return { isValid: false, error: `Invalid day for this month. Month ${month} has ${maxDays} days.` };
+    return { isValid: false, error: "That date doesn't exist. Please check your entry." };
   }
   return { isValid: true };
+}
+
+/**
+ * Validates a raw user input string for Date of Birth.
+ */
+export function validateDobInput(rawStr: string): { isValid: boolean; error?: string; dateParts?: DateParts } {
+  if (!rawStr || !rawStr.trim()) {
+    return { isValid: false, error: 'Please enter your complete date of birth.' };
+  }
+  const trimmed = rawStr.trim();
+  if (/[^\d\/\-\.]/.test(trimmed)) {
+    return { isValid: false, error: 'Please enter numbers only in DD/MM/YYYY format.' };
+  }
+
+  // Parse DD/MM/YYYY
+  const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{1,4})$/);
+  if (!dmyMatch) {
+    return { isValid: false, error: 'Please enter a complete date in DD/MM/YYYY format.' };
+  }
+
+  const day = parseInt(dmyMatch[1], 10);
+  const month = parseInt(dmyMatch[2], 10);
+  const year = parseInt(dmyMatch[3], 10);
+
+  if (dmyMatch[3].length !== 4) {
+    return { isValid: false, error: 'Please enter a 4-digit year in DD/MM/YYYY format.' };
+  }
+
+  if (month < 1 || month > 12) {
+    return { isValid: false, error: 'Month must be between 01 and 12.' };
+  }
+
+  const maxDays = getDaysInMonth(year, month);
+  if (day < 1 || day > maxDays) {
+    return { isValid: false, error: "That date doesn't exist. Please check your entry." };
+  }
+
+  const dateParts: DateParts = { day, month, year };
+  const today = getTodayInLagos();
+  const comp = compareDates(dateParts, today);
+
+  if (comp === 0) {
+    return { isValid: false, error: 'Your date of birth cannot be today or a future date.' };
+  }
+  if (comp > 0) {
+    return { isValid: false, error: 'Your date of birth cannot be in the future.' };
+  }
+
+  return { isValid: true, dateParts };
 }
 
 /**
@@ -234,7 +283,7 @@ export function calculateNextBirthday(birth: DateParts, ref: DateParts): NextBir
   // Determine birthday date in ref year
   let bDayInRefYear = birth.day;
   if (is29Feb && !isLeapYear(ref.year)) {
-    bDayInRefYear = 28; // Standard celebration in non-leap years
+    bDayInRefYear = 28; // Standard observed celebration in non-leap years
   }
 
   const thisYearBday: DateParts = {
@@ -244,10 +293,12 @@ export function calculateNextBirthday(birth: DateParts, ref: DateParts): NextBir
   };
 
   const comp = compareDates(thisYearBday, ref);
-  let nextBdayYear = ref.year;
+  const isToday = comp === 0;
+  const todayTurningAge = isToday ? ref.year - birth.year : undefined;
 
-  if (comp < 0) {
-    // Already passed this year
+  let nextBdayYear = ref.year;
+  if (comp <= 0) {
+    // If passed this year or is today, next upcoming birthday is in next year
     nextBdayYear = ref.year + 1;
   }
 
@@ -262,16 +313,14 @@ export function calculateNextBirthday(birth: DateParts, ref: DateParts): NextBir
     day: nextBdayDay
   };
 
-  const turningAge = nextBdayYear - birth.year;
-  const isToday = comp === 0;
+  const turningAge = isToday ? (todayTurningAge || ref.year - birth.year) : (nextBdayYear - birth.year);
 
   // Days to go
   const utcRef = Date.UTC(ref.year, ref.month - 1, ref.day);
   const utcNext = Date.UTC(nextBdayDate.year, nextBdayDate.month - 1, nextBdayDate.day);
   const daysToGo = Math.max(0, Math.round((utcNext - utcRef) / (1000 * 60 * 60 * 24)));
 
-  // Progress through current birthday year:
-  // Previous birthday
+  // Progress through current birthday year
   let prevBdayYear = nextBdayYear - 1;
   let prevBdayDay = birth.day;
   if (is29Feb && !isLeapYear(prevBdayYear)) prevBdayDay = 28;
@@ -287,7 +336,8 @@ export function calculateNextBirthday(birth: DateParts, ref: DateParts): NextBir
     daysToGo,
     turningAge,
     isToday,
-    progressPercent
+    progressPercent,
+    todayTurningAge
   };
 }
 

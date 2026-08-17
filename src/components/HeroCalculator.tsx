@@ -1,7 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { Calendar, Lock, AlertCircle, Sparkles } from 'lucide-react';
 import { DateParts } from '../types';
-import { parseDateString, validateDateParts, formatDateDMY, formatDateISO, getTodayInLagos, compareDates } from '../utils/dateEngine';
+import {
+  parseDateString,
+  formatDateDMY,
+  validateDobInput
+} from '../utils/dateEngine';
+import { CalendarPickerModal } from './CalendarPickerModal';
 
 interface HeroCalculatorProps {
   onCalculate: (birthDate: DateParts) => void;
@@ -16,7 +21,10 @@ export const HeroCalculator: React.FC<HeroCalculatorProps> = ({
     initialBirthDate ? formatDateDMY(initialBirthDate) : ''
   );
   const [error, setError] = useState<string | null>(null);
-  const nativeDateRef = useRef<HTMLInputElement>(null);
+  const [isCalendarOpen, setIsCalendarOpen] = useState<boolean>(false);
+
+  // Parse current input into DateParts if valid to show as selected in picker
+  const currentParsedDate = parseDateString(inputValue);
 
   // Auto-format DD/MM/YYYY while typing
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -38,43 +46,21 @@ export const HeroCalculator: React.FC<HeroCalculatorProps> = ({
     if (error) setError(null);
   };
 
-  const handleNativeDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const isoVal = e.target.value; // YYYY-MM-DD
-    if (!isoVal) return;
-    const parts = parseDateString(isoVal);
-    if (parts) {
-      setInputValue(formatDateDMY(parts));
-      setError(null);
-    }
+  const handleCalendarSelect = (chosen: DateParts) => {
+    setInputValue(formatDateDMY(chosen));
+    setError(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputValue.trim()) {
-      setError('Please enter your complete date of birth.');
-      return;
-    }
-
-    const parts = parseDateString(inputValue);
-    if (!parts) {
-      setError('Please enter a valid date in DD/MM/YYYY format.');
-      return;
-    }
-
-    const validation = validateDateParts(parts.day, parts.month, parts.year);
-    if (!validation.isValid) {
-      setError(validation.error || 'That date doesn’t exist. Please check your entry.');
-      return;
-    }
-
-    const today = getTodayInLagos();
-    if (compareDates(parts, today) > 0) {
-      setError('Your date of birth cannot be in the future.');
+    const result = validateDobInput(inputValue);
+    if (!result.isValid || !result.dateParts) {
+      setError(result.error || 'That date doesn’t exist. Please check your entry.');
       return;
     }
 
     setError(null);
-    onCalculate(parts);
+    onCalculate(result.dateParts);
   };
 
   const handleQuickSelect = (d: number, m: number, y: number) => {
@@ -123,31 +109,14 @@ export const HeroCalculator: React.FC<HeroCalculatorProps> = ({
               aria-describedby={error ? 'dob-error-msg' : undefined}
             />
 
-            {/* Hidden native datepicker trigger with calendar icon */}
-            <input
-              ref={nativeDateRef}
-              type="date"
-              tabIndex={-1}
-              onChange={handleNativeDateChange}
-              max={formatDateISO(getTodayInLagos())}
-              min="1900-01-01"
-              className="sr-only"
-              aria-hidden="true"
-            />
-
+            {/* Custom Interactive Calendar Modal Button */}
             <button
               id="open-calendar-picker-btn"
               type="button"
-              onClick={() => {
-                try {
-                  nativeDateRef.current?.showPicker();
-                } catch {
-                  nativeDateRef.current?.focus();
-                }
-              }}
-              className="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title="Select date with calendar"
-              aria-label="Open date picker calendar"
+              onClick={() => setIsCalendarOpen(true)}
+              className="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              title="Open custom calendar picker"
+              aria-label="Open custom calendar date picker"
             >
               <Calendar className="w-5 h-5" />
             </button>
@@ -211,7 +180,7 @@ export const HeroCalculator: React.FC<HeroCalculatorProps> = ({
             className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 transition-colors font-mono"
             title="Leap Day (29 Feb)"
           >
-            29/02/2004  leap
+            29/02/2004 🎂
           </button>
         </div>
 
@@ -226,6 +195,16 @@ export const HeroCalculator: React.FC<HeroCalculatorProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Calendar Modal */}
+      <CalendarPickerModal
+        isOpen={isCalendarOpen}
+        onClose={() => setIsCalendarOpen(false)}
+        onSelectDate={handleCalendarSelect}
+        selectedDate={currentParsedDate}
+        mode="dob"
+        title="Select Date of Birth"
+      />
     </section>
   );
 };

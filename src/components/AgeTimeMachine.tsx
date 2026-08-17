@@ -1,16 +1,16 @@
-import React, { useState, useRef } from 'react';
-import { Calendar, Calculator, Copy, Share2, Check, AlertCircle, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, Calculator, Copy, Share2, Check, AlertCircle } from 'lucide-react';
 import { DateParts } from '../types';
 import {
   parseDateString,
   validateDateParts,
   formatDateDMY,
-  formatDateISO,
   calculateAge,
   getTodayInLagos,
   formatLongDate,
   compareDates
 } from '../utils/dateEngine';
+import { CalendarPickerModal } from './CalendarPickerModal';
 
 interface AgeTimeMachineProps {
   initialBirthDate?: DateParts | null;
@@ -31,8 +31,7 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
-  const nativeDobRef = useRef<HTMLInputElement>(null);
-  const nativeTargetRef = useRef<HTMLInputElement>(null);
+  const [activePicker, setActivePicker] = useState<'dob' | 'target' | null>(null);
 
   // Auto calculate initial
   const parseDob = parseDateString(dobInput) || (initialBirthDate || { day: 15, month: 1, year: 1992 });
@@ -44,22 +43,47 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
     days: number;
     dobStr: string;
     targetStr: string;
-    isPast: boolean;
   } | null>(() => {
     if (parseDob && parseTarget) {
-      const isPast = compareDates(parseTarget, parseDob) < 0;
-      const res = isPast ? calculateAge(parseTarget, parseDob) : calculateAge(parseDob, parseTarget);
-      return {
-        years: res.years,
-        months: res.months,
-        days: res.days,
-        dobStr: formatLongDate(parseDob),
-        targetStr: formatLongDate(parseTarget),
-        isPast,
-      };
+      if (compareDates(parseTarget, parseDob) >= 0) {
+        const res = calculateAge(parseDob, parseTarget);
+        return {
+          years: res.years,
+          months: res.months,
+          days: res.days,
+          dobStr: formatLongDate(parseDob),
+          targetStr: formatLongDate(parseTarget),
+        };
+      }
     }
     return null;
   });
+
+  const handleDobInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let raw = e.target.value.replace(/[^\d]/g, '');
+    if (raw.length > 8) raw = raw.slice(0, 8);
+    let formatted = '';
+    if (raw.length > 0) {
+      formatted = raw.slice(0, 2);
+      if (raw.length >= 3) formatted += '/' + raw.slice(2, 4);
+      if (raw.length >= 5) formatted += '/' + raw.slice(4, 8);
+    }
+    setDobInput(formatted);
+    if (error) setError(null);
+  };
+
+  const handleTargetInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let raw = e.target.value.replace(/[^\d]/g, '');
+    if (raw.length > 8) raw = raw.slice(0, 8);
+    let formatted = '';
+    if (raw.length > 0) {
+      formatted = raw.slice(0, 2);
+      if (raw.length >= 3) formatted += '/' + raw.slice(2, 4);
+      if (raw.length >= 5) formatted += '/' + raw.slice(4, 8);
+    }
+    setTargetInput(formatted);
+    if (error) setError(null);
+  };
 
   const handleCalculate = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -70,7 +94,7 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
     }
     const valD = validateDateParts(dParts.day, dParts.month, dParts.year);
     if (!valD.isValid) {
-      setError(valD.error || 'Invalid Date of Birth.');
+      setError(valD.error || "That date doesn't exist. Please check your entry.");
       return;
     }
 
@@ -81,13 +105,19 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
     }
     const valT = validateDateParts(tParts.day, tParts.month, tParts.year);
     if (!valT.isValid) {
-      setError(valT.error || 'Invalid Target Date.');
+      setError(valT.error || "That date doesn't exist. Please check your entry.");
+      return;
+    }
+
+    // Reference date cannot be earlier than date of birth
+    if (compareDates(tParts, dParts) < 0) {
+      setError('The reference date cannot be earlier than the date of birth.');
+      setCalculatedResult(null);
       return;
     }
 
     setError(null);
-    const isPast = compareDates(tParts, dParts) < 0;
-    const res = isPast ? calculateAge(tParts, dParts) : calculateAge(dParts, tParts);
+    const res = calculateAge(dParts, tParts);
 
     setCalculatedResult({
       years: res.years,
@@ -95,7 +125,6 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
       days: res.days,
       dobStr: formatLongDate(dParts),
       targetStr: formatLongDate(tParts),
-      isPast,
     });
   };
 
@@ -124,7 +153,7 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
         });
         onShowToast('Shared successfully!');
       } catch {
-        // user cancelled or share unsupported
+        // user cancelled
       }
     } else {
       handleCopy();
@@ -132,19 +161,23 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
   };
 
   const setTargetPreset = (parts: DateParts) => {
+    const dParts = parseDateString(dobInput);
     setTargetInput(formatDateDMY(parts));
     setError(null);
-    const dParts = parseDateString(dobInput);
+
     if (dParts) {
-      const isPast = compareDates(parts, dParts) < 0;
-      const res = isPast ? calculateAge(parts, dParts) : calculateAge(dParts, parts);
+      if (compareDates(parts, dParts) < 0) {
+        setError('The reference date cannot be earlier than the date of birth.');
+        setCalculatedResult(null);
+        return;
+      }
+      const res = calculateAge(dParts, parts);
       setCalculatedResult({
         years: res.years,
         months: res.months,
         days: res.days,
         dobStr: formatLongDate(dParts),
         targetStr: formatLongDate(parts),
-        isPast,
       });
     }
   };
@@ -179,30 +212,16 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
               inputMode="numeric"
               placeholder="DD/MM/YYYY"
               value={dobInput}
-              onChange={(e) => setDobInput(e.target.value)}
+              onChange={handleDobInputChange}
+              maxLength={10}
               className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-            />
-            <input
-              ref={nativeDobRef}
-              type="date"
-              tabIndex={-1}
-              onChange={(e) => {
-                const parts = parseDateString(e.target.value);
-                if (parts) setDobInput(formatDateDMY(parts));
-              }}
-              className="sr-only"
             />
             <button
               id="tm-open-dob-picker-btn"
               type="button"
-              onClick={() => {
-                try {
-                  nativeDobRef.current?.showPicker();
-                } catch {
-                  nativeDobRef.current?.focus();
-                }
-              }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              onClick={() => setActivePicker('dob')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              aria-label="Open date of birth picker"
             >
               <Calendar className="w-4 h-4" />
             </button>
@@ -215,7 +234,7 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
             htmlFor="time-machine-target"
             className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5"
           >
-            CALCULATE AGE ON
+            CALCULATE AGE ON (REFERENCE DATE)
           </label>
           <div className="relative">
             <input
@@ -224,30 +243,16 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
               inputMode="numeric"
               placeholder="DD/MM/YYYY"
               value={targetInput}
-              onChange={(e) => setTargetInput(e.target.value)}
+              onChange={handleTargetInputChange}
+              maxLength={10}
               className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-            />
-            <input
-              ref={nativeTargetRef}
-              type="date"
-              tabIndex={-1}
-              onChange={(e) => {
-                const parts = parseDateString(e.target.value);
-                if (parts) setTargetInput(formatDateDMY(parts));
-              }}
-              className="sr-only"
             />
             <button
               id="tm-open-target-picker-btn"
               type="button"
-              onClick={() => {
-                try {
-                  nativeTargetRef.current?.showPicker();
-                } catch {
-                  nativeTargetRef.current?.focus();
-                }
-              }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              onClick={() => setActivePicker('target')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              aria-label="Open reference date picker"
             >
               <Calendar className="w-4 h-4" />
             </button>
@@ -308,7 +313,7 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
         >
           <div className="text-center">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {calculatedResult.isPast ? 'TIME BEFORE BIRTH' : 'CALCULATED AGE'}
+              CALCULATED AGE
             </span>
 
             <div className="mt-2 flex items-baseline justify-center gap-2">
@@ -361,6 +366,31 @@ export const AgeTimeMachine: React.FC<AgeTimeMachineProps> = ({
           </div>
         </div>
       )}
+
+      {/* Calendar Modals */}
+      <CalendarPickerModal
+        isOpen={activePicker === 'dob'}
+        onClose={() => setActivePicker(null)}
+        onSelectDate={(d) => {
+          setDobInput(formatDateDMY(d));
+          setError(null);
+        }}
+        selectedDate={parseDateString(dobInput)}
+        mode="dob"
+        title="Select Date of Birth"
+      />
+
+      <CalendarPickerModal
+        isOpen={activePicker === 'target'}
+        onClose={() => setActivePicker(null)}
+        onSelectDate={(d) => {
+          setTargetInput(formatDateDMY(d));
+          setError(null);
+        }}
+        selectedDate={parseDateString(targetInput)}
+        mode="reference"
+        title="Select Reference Date"
+      />
     </section>
   );
 };

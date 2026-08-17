@@ -33,6 +33,7 @@ export interface NextBirthdayResult {
   turningAge: number;
   isToday: boolean;
   progressPercent: number;
+  todayTurningAge?: number;
 }
 
 export interface Milestone {
